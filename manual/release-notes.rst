@@ -16,6 +16,15 @@ more detail.
 
 .. x.y.z: not yet released
 
+12.4.5: not yet released
+  - Bug fixes
+
+    - Report an error when the output can't be written completely, such as when the disk is full.
+      Previously, the error could be missed, and qpdf would exit successfully after creating an
+      empty or truncated file. With :qpdf:ref:`--replace-input`, that file replaced the input. The
+      input is left untouched in this case, and the unfinished temporary file is removed whenever
+      writing it fails.
+
 12.4.4: December 20, 2026
   - Bug fixes
 
