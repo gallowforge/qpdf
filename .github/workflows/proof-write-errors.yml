@@ -3,30 +3,29 @@ on:
   push:
     branches: [proof-report-write-errors]
 jobs:
-  proof:
+  suite:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
-        with: {path: after, fetch-depth: 0}
       - run: |
           sudo apt-get update -q
-          sudo apt-get -y -q install build-essential cmake zlib1g-dev libjpeg-dev libssl-dev strace
-          git -C after worktree add ../before 5ff75f866cd8a23149c78d445920f35d957603f4
-          cp after/qpdf/qtest/write-error.test before/qpdf/qtest/
-          for d in before after; do
-            cmake -S $d -B build-$d -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF > cmake-$d.log 2>&1
-            cmake --build build-$d -j$(nproc) > build-$d.log 2>&1 || { tail -50 build-$d.log; exit 1; }
-          done
-      - name: New test, before and after, twice
+          sudo apt-get -y -q install build-essential cmake zlib1g-dev libjpeg-dev libgnutls28-dev libssl-dev libtiff-tools ghostscript zsh
+          cmake -S . -B build -DCI_MODE=1 -DCMAKE_BUILD_TYPE=RelWithDebInfo -DREQUIRE_CRYPTO_OPENSSL=1 -DREQUIRE_CRYPTO_GNUTLS=1 -DREQUIRE_SHELLS=1
+          cmake --build build -j$(nproc) > build.log 2>&1 || { tail -50 build.log; exit 1; }
+      - name: Whole test suite
+        run: cd build && ctest --verbose > ../ctest-full.txt 2>&1; rc=$?; tail -40 ../ctest-full.txt; exit $rc
+      - name: Debug build, tests of the changed paths
+        if: always()
         run: |
-          mkdir -p results
-          for run in 1 2; do for d in before after; do
-            rc=0; (cd build-$d && TESTS=write-error ctest --verbose -R '^qpdf$') > results/test-$d-$run.txt 2>&1 || rc=$?
-            echo "write-error.test $d run $run: exit $rc, PASSED $(sed 's/\x1b\[[0-9;]*m//g' results/test-$d-$run.txt | grep -c 'write-error .*PASSED'), FAILED $(sed 's/\x1b\[[0-9;]*m//g' results/test-$d-$run.txt | grep -c 'write-error .*FAILED')" | tee -a results/summary.txt
-          done; done
-      - name: Full disk runs
-        run: bash after/proof/run.sh $PWD/build-before/qpdf/qpdf $PWD/build-after/qpdf/qpdf $PWD/after $PWD/results 2>&1 | tee -a results/summary.txt
+          cmake -S . -B build-debug -DCMAKE_BUILD_TYPE=Debug > /dev/null
+          cmake --build build-debug -j$(nproc) > build-debug.log 2>&1 || { tail -50 build-debug.log; exit 1; }
+          cd build-debug
+          for t in write-error replace-input deterministic-id linearize-pass1; do
+            rc=0; TESTS=$t ctest --verbose -R '^qpdf$' > ../ctest-debug-$t.txt 2>&1 || rc=$?
+            echo "$t: exit $rc"; [ $rc = 0 ] || bad=1
+          done
+          [ -z "${bad:-}" ]
       - if: always()
         uses: actions/upload-artifact@v7
-        with: {name: proof, path: results}
+        with: {name: suite, path: 'ctest-*.txt'}
