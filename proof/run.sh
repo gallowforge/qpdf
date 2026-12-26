@@ -49,6 +49,8 @@ one() { # run fs dir binary name free_kib
     replace-small) cp "$SMALL" "$d/f.pdf"; target=$d/f.pdf; src=$SMALL;;
     replace*) cp "$BIG" "$d/f.pdf"; target=$d/f.pdf;;
     json) target=$d/out.json;;
+    json-files) target=$d/s-4;;
+    split) target=$d/out-1.pdf;;
     *) target=$d/out.pdf;;
   esac
   fill "$d" "$free"; local real; real=$(avail "$d")
@@ -61,8 +63,8 @@ one() { # run fs dir binary name free_kib
     plain-lin)   "$q" --static-id --linearize "$BIG" "$target";;
     plain-small) "$q" --static-id "$SMALL" "$target";;
     json)        "$q" --json-output "$BIG" "$target";;
-    json-files)  "$q" --json-output --json-stream-data=file --json-stream-prefix="$d/s" "$SMALL" "$W/j.json"; [ -e "$d/s-4" ] && target=$d/s-4;;
-    split)       "$q" --static-id --split-pages "$SMALL" "$d/out.pdf"; [ -e "$d/out-1.pdf" ] && target=$d/out-1.pdf;;
+    json-files)  "$q" --json-output --json-stream-data=file --json-stream-prefix="$d/s" "$SMALL" "$W/j.json";;
+    split)       "$q" --static-id --split-pages "$SMALL" "$d/out.pdf";;
     stdout)      "$q" --static-id "$BIG" - > "$target";;
   esac 2> "$W/err"; rc=$?
   want=$(stat -c %s "$ref")
@@ -104,7 +106,7 @@ for f in minimal 11-pages inline-images lin2 good13 form-filled-by-acrobat pclm-
   [ -e "$D/$f.pdf" ] || { echo "no $f"; continue; }
   for o in "--static-id" "--deterministic-id" "--static-id --linearize" "--static-id --qdf" "--static-id --object-streams=generate" "--deterministic-id --linearize" "--json-output"; do
     for b in before after; do q=$BEFORE; [ $b = after ] && q=$AFTER
-      pw=
+      pw=; [ $f = V4-aes ] && pw=--static-aes-iv
       "$q" $pw $o "$D/$f.pdf" "$W/o-$b" > "$W/log-$b" 2>&1; eval "rc_$b=$?"
     done
     if [ ! -s "$W/o-before" ]; then echo "no output: $f $o"; fi
