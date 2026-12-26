@@ -1,0 +1,32 @@
+name: proof-write-errors
+on:
+  push:
+    branches: [proof-report-write-errors]
+jobs:
+  proof:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with: {path: after, fetch-depth: 0}
+      - run: |
+          sudo apt-get update -q
+          sudo apt-get -y -q install build-essential cmake zlib1g-dev libjpeg-dev libssl-dev strace
+          git -C after worktree add ../before 5ff75f866cd8a23149c78d445920f35d957603f4
+          cp after/qpdf/qtest/write-error.test before/qpdf/qtest/
+          for d in before after; do
+            cmake -S $d -B build-$d -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF > cmake-$d.log 2>&1
+            cmake --build build-$d -j$(nproc) > build-$d.log 2>&1 || { tail -50 build-$d.log; exit 1; }
+          done
+      - name: New test, before and after, twice
+        run: |
+          mkdir -p results
+          for run in 1 2; do for d in before after; do
+            rc=0; (cd build-$d && TESTS=write-error ctest --verbose -R '^qpdf$') > results/test-$d-$run.txt 2>&1 || rc=$?
+            echo "write-error.test $d run $run: exit $rc, PASSED $(sed 's/\x1b\[[0-9;]*m//g' results/test-$d-$run.txt | grep -c 'write-error .*PASSED'), FAILED $(sed 's/\x1b\[[0-9;]*m//g' results/test-$d-$run.txt | grep -c 'write-error .*FAILED')" | tee -a results/summary.txt
+          done; done
+      - name: Full disk runs
+        run: bash after/proof/run.sh $PWD/build-before/qpdf/qpdf $PWD/build-after/qpdf/qpdf $PWD/after $PWD/results 2>&1 | tee -a results/summary.txt
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: {name: proof, path: results}
